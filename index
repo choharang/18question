@@ -505,119 +505,6 @@
       }).join("");
     }
 
-      // 3) 칩 목록 렌더링
-      chipsContainerEl.innerHTML = PEOPLE.map(person => {
-        const qNum = selectedMap[person];
-        if (qNum) {
-          return `
-            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-400 line-through">
-              ${person}
-              <span class="no-underline text-[10px] font-bold text-slate-400">(${qNum}번)</span>
-            </span>
-          `;
-        }
-        return `
-          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-brand-50 text-brand-600 border border-brand-100">
-            ${person}
-          </span>
-        `;
-      }).join("");
-
-      // 4) 18개 질문 카드 렌더링
-      questionsListEl.innerHTML = QUESTIONS.map((qText, idx) => {
-        const qNum = idx + 1;
-        const currentValue = state.answers[idx];
-        const currentReason = (state.reasons[idx] || "").replace(/"/g, "&quot;");
-        const isDone = Boolean(currentValue);
-
-        const optionsHtml = PEOPLE.map(person => {
-          const chosenAt = selectedMap[person];
-          const isSelectedHere = person === currentValue;
-          const isTakenElsewhere = chosenAt && chosenAt !== qNum;
-
-          if (isTakenElsewhere) {
-            return `<option value="${person}" disabled>${person} (선택됨 - ${chosenAt}번)</option>`;
-          }
-          return `<option value="${person}" ${isSelectedHere ? "selected" : ""}>${person}</option>`;
-        }).join("");
-
-        return `
-          <article class="bg-white rounded-2xl p-4 border shadow-sm transition ${isDone ? "card-done border-blue-200" : "border-slate-200"}">
-            <div class="flex items-start gap-2.5 mb-3">
-              <span class="inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-lg text-xs font-bold shrink-0 ${isDone ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600"}">
-                ${qNum}
-              </span>
-              <h3 class="text-sm font-semibold text-slate-800 leading-snug pt-0.5">
-                ${qText}
-              </h3>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <select
-                data-q-index="${idx}"
-                aria-label="${qNum}번 질문 답변 선택"
-                class="q-select flex-1 min-w-0 px-3.5 py-3 pr-10 text-sm font-semibold rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-brand-500/30 ${
-                  isDone
-                    ? "bg-brand-50/70 border-brand-500/40 text-brand-700"
-                    : "bg-slate-50 border-slate-200 text-slate-700"
-                }"
-              >
-                <option value="">— 사람 선택 —</option>
-                ${optionsHtml}
-              </select>
-
-              ${
-                isDone
-                  ? `<button
-                      type="button"
-                      data-clear-index="${idx}"
-                      class="clear-btn px-3 py-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-rose-600 active:scale-95 transition shrink-0"
-                    >
-                      해제
-                    </button>`
-                  : ""
-              }
-            </div>
-
-            <!-- 질문별 선택 이유 입력란 (선택사항) -->
-            <div class="mt-2.5">
-              <input
-                type="text"
-                data-reason-index="${idx}"
-                value="${currentReason}"
-                placeholder="이유를 적어주세요 (선택)"
-                maxlength="120"
-                aria-label="${qNum}번 질문 이유 입력"
-                class="q-reason w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/80 text-slate-700 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 transition"
-              />
-            </div>
-          </article>
-        `;
-      }).join("");
-
-      // 5) 하단 요약 및 복사 버튼 강조 업데이트
-      bottomStatusLabel.textContent = `${completedCount} / ${QUESTIONS.length} 완료`;
-      bottomStatusSub.textContent = remainingCount === 0 ? "카톡에 바로 공유해보세요!" : `남은 사람 ${remainingCount}명`;
-
-      if (completedCount === QUESTIONS.length) {
-        summaryStatusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 mb-3";
-        summaryStatusBadge.textContent = "🎉 18개 매칭 모두 완료!";
-        summaryTitle.textContent = "완벽해요! 이제 결과를 복사해서 공유하세요";
-        copyResultBtnMain.className = "w-full py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-brand-500 hover:bg-brand-600 active:scale-[0.98] shadow-md shadow-brand-500/20 transition flex items-center justify-center gap-2";
-        copyBtnMainText.textContent = "완성된 결과 복사하기";
-        copyResultBtnSticky.className = "px-5 py-3 rounded-xl text-sm font-bold text-white bg-emerald-500 hover:bg-emerald-600 active:scale-95 shadow-sm transition shrink-0";
-        copyResultBtnSticky.textContent = "결과 복사하기 ✨";
-      } else {
-        summaryStatusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 mb-3";
-        summaryStatusBadge.textContent = `${completedCount} / ${QUESTIONS.length} 완료 (${remainingCount}명 남음)`;
-        summaryTitle.textContent = "18명 모두 매칭하면 버튼이 강조됩니다";
-        copyResultBtnMain.className = "w-full py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-slate-700 hover:bg-slate-800 active:scale-[0.98] shadow-sm transition flex items-center justify-center gap-2";
-        copyBtnMainText.textContent = "현재까지 결과 복사하기";
-        copyResultBtnSticky.className = "px-5 py-3 rounded-xl text-sm font-bold text-white bg-brand-500 hover:bg-brand-600 active:scale-95 shadow-sm transition shrink-0";
-        copyResultBtnSticky.textContent = "결과 복사하기";
-      }
-    }
-
     // =========================================================================
     // 4. 클립보드 복사 및 토스트 알림
     // =========================================================================
@@ -704,6 +591,20 @@
         showToast("복사에 실패했습니다. 다시 시도해 주세요.");
       }
     }
+
+    // =========================================================================
+    // 5. 이벤트 리스너 등록
+    // =========================================================================
+    // 질문별 사람 선택 변경
+    questionsListEl.addEventListener("change", (e) => {
+      const selectEl = e.target.closest(".q-select");
+      if (!selectEl) return;
+      const idx = Number(selectEl.dataset.qIndex);
+      state.answers[idx] = selectEl.value;
+      saveState();
+      renderAll();
+    });
+
     // 질문별 이유 입력 (리렌더링 없이 포커스 유지하며 자동 저장 및 진행률 갱신)
     questionsListEl.addEventListener("input", (e) => {
       const reasonInput = e.target.closest(".q-reason");
@@ -735,15 +636,6 @@
       saveState();
       renderAll();
       showToast(`${idx + 1}번 선택을 해제했어요.`);
-    });
-
-    // 질문별 이유 입력 (리렌더링 없이 포커스 유지하며 자동 저장)
-    questionsListEl.addEventListener("input", (e) => {
-      const reasonInput = e.target.closest(".q-reason");
-      if (!reasonInput) return;
-      const idx = Number(reasonInput.dataset.reasonIndex);
-      state.reasons[idx] = reasonInput.value;
-      saveState();
     });
 
     // 작성자 이름 입력
