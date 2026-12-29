@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>18문 18답 | 중복 없는 친구 매칭</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pretendard / Inter 폰트 -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef7ff',
+              100: '#d9edff',
+              500: '#0070C0',
+              600: '#005fa3',
+              700: '#004d84',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 부드러운 스크롤 및 터치 최적화 */
+    html {
+      scroll-behavior: smooth;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-color: #f4f7fb;
+    }
+    /* 커스텀 셀렉트 화살표 여백 확보 */
+    select {
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%230070C0' stroke-width='2.2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7' /%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 0.9rem center;
+      background-size: 1.15rem;
+    }
+    /* 칩 영역 접기/펼치기 애니메이션 */
+    .chips-transition {
+      transition: max-height 0.28s ease, opacity 0.2s ease, margin 0.2s ease;
+    }
+    /* 토스트 팝업 애니메이션 */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 16px) scale(0.96); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    .toast-show {
+      animation: toastIn 0.22s ease-out forwards;
+    }
+    /* 완료 카드 강조 효과 */
+    .card-done {
+      border-color: #93c5fd;
+      background-color: #fafdff;
+    }
+    /* 누락 항목 강조 애니메이션 */
+    @keyframes shakeHighlight {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-4px); }
+      40% { transform: translateX(4px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+    .card-error {
+      border-color: #f43f5e !important;
+      background-color: #fff1f2 !important;
+      box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.15) !important;
+      animation: shakeHighlight 0.35s ease;
+    }
+  </style>
+</head>
+<body class="text-slate-800 font-sans antialiased pb-32">
+
+  <!-- 상단 고정(Sticky) 헤더 바 -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+    <div class="max-w-xl mx-auto px-4 pt-3 pb-2.5">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-brand-500 text-white text-sm font-bold shrink-0">18</span>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">18문 18답 매칭</h1>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            id="toggleChipsBtn"
+            type="button"
+            class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-brand-50 text-brand-600 hover:bg-brand-100 active:scale-95 transition"
+          >
+            남은 사람 보기
+          </button>
+          <button
+            id="openResetModalBtn"
+            type="button"
+            class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 active:scale-95 transition"
+          >
+            전체 초기화
+          </button>
+        </div>
+      </div>
+
+      <!-- 진행률 텍스트 & 프로그레스 바 -->
+      <div class="flex items-center justify-between text-xs font-medium text-slate-600 mb-1.5">
+        <span id="progressText">진행률 <strong class="text-brand-600">0 / 18</strong> 완료</span>
+        <span id="remainingCountText" class="text-slate-500">남은 사람 18명</span>
+      </div>
+      <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+        <div
+          id="progressBar"
+          class="h-full bg-brand-500 rounded-full transition-all duration-300 ease-out"
+          style="width: 0%"
+        ></div>
+      </div>
+
+      <!-- 접고 펼칠 수 있는 남은 사람 칩(Chip) 목록 -->
+      <div
+        id="chipsWrapper"
+        class="chips-transition overflow-hidden max-h-0 opacity-0 mt-0"
+      >
+        <div class="pt-3 pb-1 border-t border-slate-100 mt-2.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-700">전체 명단 (18명)</span>
+            <span class="text-[11px] text-slate-400">선택된 이름은 취소선 표시</span>
+          </div>
+          <div id="chipsContainer" class="flex flex-wrap gap-1.5">
+            <!-- JS로 칩 렌더링 -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 콘텐츠 -->
+  <main class="max-w-xl mx-auto px-4 pt-5">
+    <!-- 안내 배너 -->
+    <div class="mb-5 p-4 rounded-2xl bg-gradient-to-br from-brand-50 to-indigo-50 border border-blue-100">
+      <p class="text-sm font-bold text-slate-900 mb-1">중복 없이 1:1로 18명을 매칭해 보세요! 🎯</p>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        이미 다른 질문에서 고른 사람은 자동으로 잠금 처리됩니다. 실수로 새로고침해도 작성 중인 내용이 그대로 유지되며, 완료 후 카카오톡에 바로 붙여넣을 수 있습니다.
+      </p>
+    </div>
+
+    <!-- 작성자 이름 입력 (선택사항 - 카톡 공유 시 구분 용이) -->
+    <div class="mb-5 bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+      <label for="respondentName" class="block text-xs font-bold text-slate-700 mb-2">
+        내 이름 <span class="font-normal text-slate-400">(선택 · 결과 복사 시 상단에 표시)</span>
+      </label>
+      <input
+        id="respondentName"
+        type="text"
+        placeholder="예: 김도현"
+        maxlength="20"
+        class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition"
+      />
+    </div>
+
+    <!-- 18개 질문 카드 리스트 -->
+    <section id="questionsList" class="space-y-3.5">
+      <!-- JS로 질문 카드 렌더링 -->
+    </section>
+
+    <!-- 하단 완료/복사 안내 영역 -->
+    <section class="mt-7 p-5 rounded-2xl bg-white border border-slate-200 shadow-sm text-center">
+      <div id="summaryStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 mb-3">
+        아직 작성 중입니다
+      </div>
+      <h2 id="summaryTitle" class="text-base font-bold text-slate-900 mb-1.5">
+        18명 모두 매칭하면 카톡으로 공유할 수 있어요
+      </h2>
+      <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+        미완료 상태에서도 현재까지 작성한 내용을 복사할 수 있습니다.
+      </p>
+      <button
+        id="copyResultBtnMain"
+        type="button"
+        class="w-full py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-slate-700 hover:bg-slate-800 active:scale-[0.98] shadow-sm transition flex items-center justify-center gap-2"
+      >
+        <span>📋</span>
+        <span id="copyBtnMainText">현재까지 결과 복사하기</span>
+      </button>
+    </section>
+  </main>
+
+  <!-- 하단 고정(Floating) 빠른 복사 바 -->
+  <div class="fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
+    <div class="max-w-xl mx-auto px-4 py-3 flex items-center gap-3">
+      <div class="flex-1 min-w-0">
+        <p id="bottomStatusLabel" class="text-xs font-bold text-slate-800 truncate">0 / 18 완료</p>
+        <p id="bottomStatusSub" class="text-[11px] text-slate-500 truncate">남은 사람 18명</p>
+      </div>
+      <button
+        id="copyResultBtnSticky"
+        type="button"
+        class="px-5 py-3 rounded-xl text-sm font-bold text-white bg-brand-500 hover:bg-brand-600 active:scale-95 shadow-sm transition shrink-0"
+      >
+        결과 복사하기
+      </button>
+    </div>
+  </div>
+
+  <!-- 전체 초기화 확인 커스텀 모달 (alert/confirm 대체) -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs px-4">
+    <div class="w-full max-w-xs bg-white rounded-2xl p-5 shadow-xl">
+      <h3 class="text-base font-bold text-slate-900 mb-1.5">전체 초기화할까요?</h3>
+      <p class="text-xs text-slate-600 leading-relaxed mb-5">
+        지금까지 선택한 모든 답변과 입력한 이름이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.
+      </p>
+      <div class="flex gap-2">
+        <button
+          id="cancelResetBtn"
+          type="button"
+          class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
+        >
+          취소
+        </button>
+        <button
+          id="confirmResetBtn"
+          type="button"
+          class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-rose-500 text-white hover:bg-rose-600 transition"
+        >
+          초기화
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div
+    id="toast"
+    class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg whitespace-nowrap"
+  >
+    클립보드에 복사되었습니다!
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 데이터 정의 (18개 질문 & 18명 명단)
+    // =========================================================================
+    const QUESTIONS = [
+      "진짜 사람은 팔꿈치에 자기 혀를 닿게 할 수 없는지 해봤을 사람",
+      "엉덩이에 몽고반점 있을 것 같은 사람",
+      "미래에 미국 시골 수학교사랑 결혼할 것 같은 사람",
+      "사실 숨겨둔 취미가 쌈바일 것 같은 사람",
+      "고등어 손질 맛있게 할 것 같은 사람",
+      "치과 치료할 때 인형 없으면 안 될 것 같은 사람",
+      "AI랑 가상연애 할 것 같은 사람(이별까지도…)",
+      "어느날 갑자기 <나는 솔로 72기>쯤에 출연해도 아무도 놀라지 않을 것 같은 사람",
+      "거울 보고 가위바위보 해본 적 있을 것 같은 사람",
+      "길에서 비둘기 쫓는 게 삶의 기쁨일 것 같은 사람",
+      "집에서 혼자 리코더로 타이타닉 부르기가 잘 어울리는 사람",
+      "외계인이 지구 침공하면 “저… 사실 외계인 편이에요” 하고 자수할 것 같은 사람",
+      "샤워하면서 노래 가장 많이 불러서 수도요금 폭탄 맞을 것 같은 사람",
+      "내 친형제/자매/남매에게 소개시켜줘도 뺨 안 맞을 것 같은 사람",
+      "로또 1등에 당첨되면 바로 연락이 끊길 것 같은 사람은?",
+      "외출 준비할 때 GRWM 찍어봤을 것 같은 사람",
+      "가족들이랑 거실에서 연말 시상식 보다가 방에 혼자 들어가서 연예대상 수상소감 시뮬레이션 돌려봤을 것 같은 사람",
+      "60살에 드디어 평생을 함께 하고 싶은 짝을 만났다며 청첩장을 돌릴 것 같은 사람"
+    ];
+
+    const PEOPLE = [
+      "김규리", "김도현", "김민형", "김지애", "박강휘", "소효은",
+      "안소정", "엄효진", "이시헌", "이예슬", "이우혁", "임세윤",
+      "이현주", "장시준", "조원재", "조하랑", "조현우", "하태호"
+    ];
+
+    const STORAGE_KEY = "q18_matching_state_v1";
+
+    // =========================================================================
+    // 2. 상태 관리 및 LocalStorage 연동
+    // =========================================================================
+    let state = {
+      respondent: "",
+      answers: Array(QUESTIONS.length).fill(""), // 각 질문 인덱스별 선택된 이름
+      reasons: Array(QUESTIONS.length).fill(""), // 각 질문 인덱스별 선택 이유
+      chipsOpen: false // 남은 사람 칩 펼침 여부
+    };
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return;
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.answers) && parsed.answers.length === QUESTIONS.length) {
+          state.answers = parsed.answers.map(name => (PEOPLE.includes(name) ? name : ""));
+        }
+        if (parsed && Array.isArray(parsed.reasons) && parsed.reasons.length === QUESTIONS.length) {
+          state.reasons = parsed.reasons.map(r => (typeof r === "string" ? r : ""));
+        }
+        if (typeof parsed.respondent === "string") {
+          state.respondent = parsed.respondent;
+        }
+        if (typeof parsed.chipsOpen === "boolean") {
+          state.chipsOpen = parsed.chipsOpen;
+        }
+      } catch (e) {
+        console.warn("저장된 데이터를 불러오지 못했습니다.", e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn("데이터 저장에 실패했습니다.", e);
+      }
+    }
+
+    // 현재 선택된 사람 -> 질문 번호(1-based) 매핑 반환
+    function getSelectedMap() {
+      const map = {};
+      state.answers.forEach((person, idx) => {
+        if (person) {
+          map[person] = idx + 1;
+        }
+      });
+      return map;
+    }
+
+    // =========================================================================
+    // 3. UI 렌더링 함수
+    // =========================================================================
+    const progressTextEl = document.getElementById("progressText");
+    const remainingCountTextEl = document.getElementById("remainingCountText");
+    const progressBarEl = document.getElementById("progressBar");
+    const chipsWrapperEl = document.getElementById("chipsWrapper");
+    const chipsContainerEl = document.getElementById("chipsContainer");
+    const toggleChipsBtn = document.getElementById("toggleChipsBtn");
+    const respondentNameInput = document.getElementById("respondentName");
+    const questionsListEl = document.getElementById("questionsList");
+
+    const summaryStatusBadge = document.getElementById("summaryStatusBadge");
+    const summaryTitle = document.getElementById("summaryTitle");
+    const copyResultBtnMain = document.getElementById("copyResultBtnMain");
+    const copyBtnMainText = document.getElementById("copyBtnMainText");
+    const copyResultBtnSticky = document.getElementById("copyResultBtnSticky");
+    const bottomStatusLabel = document.getElementById("bottomStatusLabel");
+    const bottomStatusSub = document.getElementById("bottomStatusSub");
+
+    // 질문 하나가 완료(사람 선택 + 이유 입력)되었는지 판별
+    function isQuestionComplete(idx) {
+      return Boolean(state.answers[idx]) && Boolean((state.reasons[idx] || "").trim());
+    }
+
+    // 상단 진행률 바, 하단 요약 및 복사 버튼 상태만 가볍게 갱신 (입력 포커스 유지용)
+    function updateProgressUI() {
+      const completedCount = QUESTIONS.reduce((acc, _, idx) => acc + (isQuestionComplete(idx) ? 1 : 0), 0);
+      const selectedPeopleCount = state.answers.filter(Boolean).length;
+      const remainingCount = PEOPLE.length - selectedPeopleCount;
+      const percent = Math.round((completedCount / QUESTIONS.length) * 100);
+
+      // 1) 상단 진행률 업데이트
+      progressTextEl.innerHTML = `진행률 <strong class="text-brand-600">${completedCount} / ${QUESTIONS.length}</strong> 완료`;
+      remainingCountTextEl.textContent = remainingCount === 0
+        ? (completedCount === QUESTIONS.length ? "모든 매칭 및 이유 완료! 🎉" : "사람 선택 완료 (이유 작성 필요)")
+        : `남은 사람 ${remainingCount}명`;
+      progressBarEl.style.width = `${percent}%`;
+      progressBarEl.className = `h-full rounded-full transition-all duration-300 ease-out ${completedCount === QUESTIONS.length ? "bg-emerald-500" : "bg-brand-500"}`;
+
+      // 2) 남은 사람 칩 토글 버튼 텍스트
+      if (state.chipsOpen) {
+        chipsWrapperEl.classList.remove("max-h-0", "opacity-0", "mt-0");
+        chipsWrapperEl.classList.add("max-h-96", "opacity-100");
+        toggleChipsBtn.textContent = "남은 사람 숨기기";
+      } else {
+        chipsWrapperEl.classList.add("max-h-0", "opacity-0", "mt-0");
+        chipsWrapperEl.classList.remove("max-h-96", "opacity-100");
+        toggleChipsBtn.textContent = `남은 사람 (${remainingCount})`;
+      }
+
+      // 3) 하단 요약 및 복사 버튼 강조 업데이트
+      bottomStatusLabel.textContent = `${completedCount} / ${QUESTIONS.length} 완료`;
+      bottomStatusSub.textContent = completedCount === QUESTIONS.length
+        ? "카톡에 바로 공유해보세요!"
+        : (remainingCount > 0 ? `남은 사람 ${remainingCount}명` : "빈 이유를 채워주세요");
+
+      if (completedCount === QUESTIONS.length) {
+        summaryStatusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 mb-3";
+        summaryStatusBadge.textContent = "🎉 18개 매칭 및 이유 모두 완료!";
+        summaryTitle.textContent = "완벽해요! 이제 결과를 복사해서 공유하세요";
+        copyResultBtnMain.className = "w-full py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-brand-500 hover:bg-brand-600 active:scale-[0.98] shadow-md shadow-brand-500/20 transition flex items-center justify-center gap-2";
+        copyBtnMainText.textContent = "완성된 결과 복사하기";
+        copyResultBtnSticky.className = "px-5 py-3 rounded-xl text-sm font-bold text-white bg-emerald-500 hover:bg-emerald-600 active:scale-95 shadow-sm transition shrink-0";
+        copyResultBtnSticky.textContent = "결과 복사하기 ✨";
+      } else {
+        summaryStatusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 mb-3";
+        summaryStatusBadge.textContent = `${completedCount} / ${QUESTIONS.length} 완료 (사람+이유 필수)`;
+        summaryTitle.textContent = "모든 질문의 사람과 이유를 작성하면 복사할 수 있어요";
+        copyResultBtnMain.className = "w-full py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-slate-700 hover:bg-slate-800 active:scale-[0.98] shadow-sm transition flex items-center justify-center gap-2";
+        copyBtnMainText.textContent = "결과 복사하기";
+        copyResultBtnSticky.className = "px-5 py-3 rounded-xl text-sm font-bold text-white bg-brand-500 hover:bg-brand-600 active:scale-95 shadow-sm transition shrink-0";
+        copyResultBtnSticky.textContent = "결과 복사하기";
+      }
+    }
+
+    function renderAll() {
+      const selectedMap = getSelectedMap();
+
+      // 상단 진행률 및 하단 요약 업데이트
+      updateProgressUI();
+
+      // 칩 목록 렌더링
+      chipsContainerEl.innerHTML = PEOPLE.map(person => {
+        const qNum = selectedMap[person];
+        if (qNum) {
+          return `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-400 line-through">
+              ${person}
+              <span class="no-underline text-[10px] font-bold text-slate-400">(${qNum}번)</span>
+            </span>
+          `;
+        }
+        return `
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-brand-50 text-brand-600 border border-brand-100">
+            ${person}
+          </span>
+        `;
+      }).join("");
+
+      // 18개 질문 카드 렌더링
+      questionsListEl.innerHTML = QUESTIONS.map((qText, idx) => {
+        const qNum = idx + 1;
+        const currentValue = state.answers[idx];
+        const currentReason = (state.reasons[idx] || "").replace(/"/g, "&quot;");
+        const isPersonSelected = Boolean(currentValue);
+        const isDone = isQuestionComplete(idx);
+
+        const optionsHtml = PEOPLE.map(person => {
+          const chosenAt = selectedMap[person];
+          const isSelectedHere = person === currentValue;
+          const isTakenElsewhere = chosenAt && chosenAt !== qNum;
+
+          if (isTakenElsewhere) {
+            return `<option value="${person}" disabled>${person} (선택됨 - ${chosenAt}번)</option>`;
+          }
+          return `<option value="${person}" ${isSelectedHere ? "selected" : ""}>${person}</option>`;
+        }).join("");
+
+        return `
+          <article id="question-card-${idx}" class="bg-white rounded-2xl p-4 border shadow-sm transition ${isDone ? "card-done border-blue-200" : "border-slate-200"}">
+            <div class="flex items-start gap-2.5 mb-3">
+              <span data-badge-index="${idx}" class="inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-lg text-xs font-bold shrink-0 ${isDone ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600"}">
+                ${qNum}
+              </span>
+              <h3 class="text-sm font-semibold text-slate-800 leading-snug pt-0.5">
+                ${qText}
+              </h3>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <select
+                data-q-index="${idx}"
+                aria-label="${qNum}번 질문 답변 선택"
+                class="q-select flex-1 min-w-0 px-3.5 py-3 pr-10 text-sm font-semibold rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-brand-500/30 ${
+                  isPersonSelected
+                    ? "bg-brand-50/70 border-brand-500/40 text-brand-700"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                }"
+              >
+                <option value="">— 사람 선택 —</option>
+                ${optionsHtml}
+              </select>
+
+              ${
+                isPersonSelected
+                  ? `<button
+                      type="button"
+                      data-clear-index="${idx}"
+                      class="clear-btn px-3 py-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-rose-600 active:scale-95 transition shrink-0"
+                    >
+                      해제
+                    </button>`
+                  : ""
+              }
+            </div>
+
+            <!-- 질문별 선택 이유 입력란 (필수) -->
+            <div class="mt-2.5">
+              <label for="reason-input-${idx}" class="flex items-center gap-1 text-[11px] font-bold text-slate-600 mb-1.5 pl-0.5">
+                <span>선택 이유</span>
+                <span class="text-rose-500">*</span>
+                <span class="text-[10px] font-semibold text-rose-500 bg-rose-50 px-1.5 py-0.5 rounded-md">필수</span>
+              </label>
+              <input
+                id="reason-input-${idx}"
+                type="text"
+                data-reason-index="${idx}"
+                value="${currentReason}"
+                placeholder="이유를 적어주세요 (필수)"
+                maxlength="120"
+                required
+                aria-label="${qNum}번 질문 이유 입력 (필수)"
+                class="q-reason w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/80 text-slate-700 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 transition"
+              />
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+      // 3) 칩 목록 렌더링
+      chipsContainerEl.innerHTML = PEOPLE.map(person => {
+        const qNum = selectedMap[person];
+        if (qNum) {
+          return `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-400 line-through">
+              ${person}
+              <span class="no-underline text-[10px] font-bold text-slate-400">(${qNum}번)</span>
+            </span>
+          `;
+        }
+        return `
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-brand-50 text-brand-600 border border-brand-100">
+            ${person}
+          </span>
+        `;
+      }).join("");
+
+      // 4) 18개 질문 카드 렌더링
+      questionsListEl.innerHTML = QUESTIONS.map((qText, idx) => {
+        const qNum = idx + 1;
+        const currentValue = state.answers[idx];
+        const currentReason = (state.reasons[idx] || "").replace(/"/g, "&quot;");
+        const isDone = Boolean(currentValue);
+
+        const optionsHtml = PEOPLE.map(person => {
+          const chosenAt = selectedMap[person];
+          const isSelectedHere = person === currentValue;
+          const isTakenElsewhere = chosenAt && chosenAt !== qNum;
+
+          if (isTakenElsewhere) {
+            return `<option value="${person}" disabled>${person} (선택됨 - ${chosenAt}번)</option>`;
+          }
+          return `<option value="${person}" ${isSelectedHere ? "selected" : ""}>${person}</option>`;
+        }).join("");
+
+        return `
+          <article class="bg-white rounded-2xl p-4 border shadow-sm transition ${isDone ? "card-done border-blue-200" : "border-slate-200"}">
+            <div class="flex items-start gap-2.5 mb-3">
+              <span class="inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-lg text-xs font-bold shrink-0 ${isDone ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600"}">
+                ${qNum}
+              </span>
+              <h3 class="text-sm font-semibold text-slate-800 leading-snug pt-0.5">
+                ${qText}
+              </h3>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <select
+                data-q-index="${idx}"
+                aria-label="${qNum}번 질문 답변 선택"
+                class="q-select flex-1 min-w-0 px-3.5 py-3 pr-10 text-sm font-semibold rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-brand-500/30 ${
+                  isDone
+                    ? "bg-brand-50/70 border-brand-500/40 text-brand-700"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                }"
+              >
+                <option value="">— 사람 선택 —</option>
+                ${optionsHtml}
+              </select>
+
+              ${
+                isDone
+                  ? `<button
+                      type="button"
+                      data-clear-index="${idx}"
+                      class="clear-btn px-3 py-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-rose-600 active:scale-95 transition shrink-0"
+                    >
+                      해제
+                    </button>`
+                  : ""
+              }
+            </div>
+
+            <!-- 질문별 선택 이유 입력란 (선택사항) -->
+            <div class="mt-2.5">
+              <input
+                type="text"
+                data-reason-index="${idx}"
+                value="${currentReason}"
+                placeholder="이유를 적어주세요 (선택)"
+                maxlength="120"
+                aria-label="${qNum}번 질문 이유 입력"
+                class="q-reason w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/80 text-slate-700 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 transition"
+              />
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      // 5) 하단 요약 및 복사 버튼 강조 업데이트
+      bottomStatusLabel.textContent = `${completedCount} / ${QUESTIONS.length} 완료`;
+      bottomStatusSub.textContent = remainingCount === 0 ? "카톡에 바로 공유해보세요!" : `남은 사람 ${remainingCount}명`;
+
+      if (completedCount === QUESTIONS.length) {
+        summaryStatusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 mb-3";
+        summaryStatusBadge.textContent = "🎉 18개 매칭 모두 완료!";
+        summaryTitle.textContent = "완벽해요! 이제 결과를 복사해서 공유하세요";
+        copyResultBtnMain.className = "w-full py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-brand-500 hover:bg-brand-600 active:scale-[0.98] shadow-md shadow-brand-500/20 transition flex items-center justify-center gap-2";
+        copyBtnMainText.textContent = "완성된 결과 복사하기";
+        copyResultBtnSticky.className = "px-5 py-3 rounded-xl text-sm font-bold text-white bg-emerald-500 hover:bg-emerald-600 active:scale-95 shadow-sm transition shrink-0";
+        copyResultBtnSticky.textContent = "결과 복사하기 ✨";
+      } else {
+        summaryStatusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 mb-3";
+        summaryStatusBadge.textContent = `${completedCount} / ${QUESTIONS.length} 완료 (${remainingCount}명 남음)`;
+        summaryTitle.textContent = "18명 모두 매칭하면 버튼이 강조됩니다";
+        copyResultBtnMain.className = "w-full py-3.5 px-4 rounded-xl text-sm font-bold text-white bg-slate-700 hover:bg-slate-800 active:scale-[0.98] shadow-sm transition flex items-center justify-center gap-2";
+        copyBtnMainText.textContent = "현재까지 결과 복사하기";
+        copyResultBtnSticky.className = "px-5 py-3 rounded-xl text-sm font-bold text-white bg-brand-500 hover:bg-brand-600 active:scale-95 shadow-sm transition shrink-0";
+        copyResultBtnSticky.textContent = "결과 복사하기";
+      }
+    }
+
+    // =========================================================================
+    // 4. 클립보드 복사 및 토스트 알림
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.remove("hidden");
+      toast.classList.remove("toast-show");
+      void toast.offsetWidth; // 리플로우로 애니메이션 재시작
+      toast.classList.add("toast-show");
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add("hidden");
+      }, 2400);
+    }
+
+    function buildCopyText() {
+      const lines = [];
+      const headerTitle = state.respondent.trim()
+        ? `[18문 18답 결과 - ${state.respondent.trim()}]`
+        : `[18문 18답 매칭 결과]`;
+
+      lines.push(headerTitle);
+      lines.push("");
+
+      QUESTIONS.forEach((q, idx) => {
+        const answer = state.answers[idx];
+        const reason = (state.reasons[idx] || "").trim();
+        lines.push(`${idx + 1}) ${q}\n👉 ${answer} (이유: ${reason})`);
+      });
+
+      return lines.join("\n");
+    }
+
+    function copyResultToClipboard() {
+      // 필수 항목(사람 선택 + 이유 입력) 누락 여부 검사
+      const missingIdx = QUESTIONS.findIndex((_, idx) => !isQuestionComplete(idx));
+      if (missingIdx !== -1) {
+        const card = document.getElementById(`question-card-${missingIdx}`);
+        if (card) {
+          card.classList.remove("card-error");
+          void card.offsetWidth; // 애니메이션 재시작
+          card.classList.add("card-error");
+          card.scrollIntoView({ behavior: "smooth", block: "center" });
+
+          const missingPerson = !state.answers[missingIdx];
+          setTimeout(() => {
+            const targetInput = missingPerson
+              ? card.querySelector(".q-select")
+              : card.querySelector(".q-reason");
+            if (targetInput) targetInput.focus();
+          }, 350);
+        }
+        showToast(`모든 질문의 사람과 이유(필수)를 입력해 주세요! (${missingIdx + 1}번 확인)`);
+        return;
+      }
+
+      const text = buildCopyText();
+
+      // execCommand 기반 복사 (iFrame 및 모바일 브라우저 호환성 보장)
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.top = "-9999px";
+      textarea.style.left = "-9999px";
+      document.body.appendChild(textarea);
+      textarea.select();
+      textarea.setSelectionRange(0, text.length);
+
+      let copied = false;
+      try {
+        copied = document.execCommand("copy");
+      } catch (err) {
+        copied = false;
+      }
+      document.body.removeChild(textarea);
+
+      if (copied) {
+        showToast("18개 매칭 결과가 모두 복사되었어요! 카톡에 붙여넣기 하세요 🎉");
+      } else {
+        showToast("복사에 실패했습니다. 다시 시도해 주세요.");
+      }
+    }
+    // 질문별 이유 입력 (리렌더링 없이 포커스 유지하며 자동 저장 및 진행률 갱신)
+    questionsListEl.addEventListener("input", (e) => {
+      const reasonInput = e.target.closest(".q-reason");
+      if (!reasonInput) return;
+      const idx = Number(reasonInput.dataset.reasonIndex);
+      state.reasons[idx] = reasonInput.value;
+      saveState();
+
+      const card = document.getElementById(`question-card-${idx}`);
+      const badge = card ? card.querySelector(`[data-badge-index="${idx}"]`) : null;
+      const done = isQuestionComplete(idx);
+      if (card) {
+        card.classList.remove("card-error");
+        card.classList.toggle("card-done", done);
+        card.classList.toggle("border-blue-200", done);
+        card.classList.toggle("border-slate-200", !done);
+      }
+      if (badge) {
+        badge.className = `inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-lg text-xs font-bold shrink-0 ${done ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600"}`;
+      }
+      updateProgressUI();
+    });
+
+    questionsListEl.addEventListener("click", (e) => {
+      const clearBtn = e.target.closest(".clear-btn");
+      if (!clearBtn) return;
+      const idx = Number(clearBtn.dataset.clearIndex);
+      state.answers[idx] = "";
+      saveState();
+      renderAll();
+      showToast(`${idx + 1}번 선택을 해제했어요.`);
+    });
+
+    // 질문별 이유 입력 (리렌더링 없이 포커스 유지하며 자동 저장)
+    questionsListEl.addEventListener("input", (e) => {
+      const reasonInput = e.target.closest(".q-reason");
+      if (!reasonInput) return;
+      const idx = Number(reasonInput.dataset.reasonIndex);
+      state.reasons[idx] = reasonInput.value;
+      saveState();
+    });
+
+    // 작성자 이름 입력
+    respondentNameInput.addEventListener("input", (e) => {
+      state.respondent = e.target.value;
+      saveState();
+    });
+
+    // 남은 사람 칩 토글
+    toggleChipsBtn.addEventListener("click", () => {
+      state.chipsOpen = !state.chipsOpen;
+      saveState();
+      renderAll();
+    });
+
+    // 결과 복사 버튼 (하단 카드 & 고정 바)
+    copyResultBtnMain.addEventListener("click", copyResultToClipboard);
+    copyResultBtnSticky.addEventListener("click", copyResultToClipboard);
+
+    // 전체 초기화 모달
+    const resetModal = document.getElementById("resetModal");
+    document.getElementById("openResetModalBtn").addEventListener("click", () => {
+      resetModal.classList.remove("hidden");
+      resetModal.classList.add("flex");
+    });
+
+    document.getElementById("cancelResetBtn").addEventListener("click", () => {
+      resetModal.classList.add("hidden");
+      resetModal.classList.remove("flex");
+    });
+
+    resetModal.addEventListener("click", (e) => {
+      if (e.target === resetModal) {
+        resetModal.classList.add("hidden");
+        resetModal.classList.remove("flex");
+      }
+    });
+
+    document.getElementById("confirmResetBtn").addEventListener("click", () => {
+      state.answers = Array(QUESTIONS.length).fill("");
+      state.reasons = Array(QUESTIONS.length).fill("");
+      state.respondent = "";
+      respondentNameInput.value = "";
+      saveState();
+      resetModal.classList.add("hidden");
+      resetModal.classList.remove("flex");
+      renderAll();
+      showToast("모든 선택과 이유를 초기화했습니다.");
+    });
+
+    // 초기 실행
+    window.addEventListener("load", () => {
+      loadState();
+      respondentNameInput.value = state.respondent;
+      renderAll();
+    });
+  </script>
+</body>
+</html>
